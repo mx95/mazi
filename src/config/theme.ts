@@ -1,0 +1,43 @@
+export const theme = {
+  colors: {
+    primary: "#2563EB",
+    secondary: "#14B8A6",
+    success: "#16A34A",
+    warning: "#F59E0B",
+    error: "#DC2626",
+    background: "#F8FAFC",
+    surface: "#FFFFFF",
+    textPrimary: "#0F172A",
+    textSecondary: "#64748B",
+    border: "#E2E8F0",
+    muted: "#94A3B8",
+    darkNavy: "#0B1220",
+  },
+  spacing: {
+    xs: "4px",
+    sm: "8px",
+    md: "12px",
+    lg: "16px",
+    xl: "20px",
+    "2xl": "24px",
+    "3xl": "32px",
+    "4xl": "40px",
+  },
+  radius: {
+    card: "16px",
+    button: "10px",
+    input: "10px",
+    badge: "999px",
+  },
+  shadow: {
+    card: "0 2px 8px rgba(15,23,42,0.06)",
+  },
+  typography: {
+    screenTitle: { size: "24px", weight: 700 },
+    sectionHeading: { size: "18px", weight: 700 },
+    cardTitle: { size: "16px", weight: 600 },
+    body: { size: "14px", weight: 400 },
+    small: { size: "12px", weight: 400 },
+    button: { size: "14px", weight: 600 },
+  },
+} as const;

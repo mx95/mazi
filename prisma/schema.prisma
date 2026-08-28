@@ -1,0 +1,643 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  PARENT
+  DRIVER
+  ACTIVITY_CENTRE
+  ADMIN
+}
+
+enum DriverStatus {
+  AVAILABLE
+  ON_ROUTE
+  OFFLINE
+  SUSPENDED
+}
+
+enum VehicleStatus {
+  AVAILABLE
+  ON_ROUTE
+  MAINTENANCE
+  OFFLINE
+}
+
+enum GpsDeviceStatus {
+  ONLINE
+  OFFLINE
+  MAINTENANCE
+}
+
+enum JourneyStatus {
+  SCHEDULED
+  DRIVER_ASSIGNED
+  DRIVER_ARRIVED
+  PICKUP_PENDING
+  CHILD_ONBOARD
+  EN_ROUTE
+  ARRIVED_DESTINATION
+  CHILD_HANDED_OVER
+  RETURN_PICKUP
+  RETURN_EN_ROUTE
+  ARRIVED_HOME
+  COMPLETED
+  CANCELLED
+  NO_SHOW
+  INCIDENT
+}
+
+enum JourneyChildStatus {
+  WAITING
+  ONBOARD
+  ABSENT
+  CANCELLED
+  DROPPED_OFF
+  NO_SHOW
+  INCIDENT
+}
+
+enum LocationType {
+  SCHOOL
+  HOME
+  ACTIVITY_CENTRE
+  CUSTOM
+}
+
+enum GeofenceType {
+  SCHOOL
+  ACTIVITY_CENTRE
+  HOME
+  CUSTOM
+}
+
+enum IncidentSeverity {
+  LOW
+  MEDIUM
+  HIGH
+  CRITICAL
+}
+
+enum IncidentStatus {
+  OPEN
+  IN_REVIEW
+  RESOLVED
+  CLOSED
+}
+
+enum IncidentType {
+  CHILD_NOT_PRESENT
+  VEHICLE_PROBLEM
+  TRAFFIC_DELAY
+  ACCIDENT
+  MEDICAL_EMERGENCY
+  CHILD_BEHAVIOUR
+  ROUTE_OBSTRUCTION
+  OTHER
+}
+
+enum VerificationMethod {
+  QR
+  NFC
+  MANUAL
+  ADMIN_OVERRIDE
+}
+
+enum NotificationChannel {
+  IN_APP
+  PUSH
+  SMS
+  EMAIL
+  WHATSAPP
+}
+
+enum SubscriptionPlan {
+  ONE_WAY
+  STANDARD
+  PREMIUM
+}
+
+enum SubscriptionStatus {
+  ACTIVE
+  PAST_DUE
+  CANCELLED
+  TRIAL
+}
+
+enum PaymentStatus {
+  PAID
+  PENDING
+  FAILED
+  REFUNDED
+}
+
+enum RouteStatus {
+  SCHEDULED
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+}
+
+enum AuditActorType {
+  USER
+  SYSTEM
+  DRIVER
+  PARENT
+  ADMIN
+}
+
+enum VehicleEventType {
+  POSITION_UPDATE
+  GEOFENCE_ENTER
+  GEOFENCE_EXIT
+  VEHICLE_ONLINE
+  VEHICLE_OFFLINE
+  SPEED_ALERT
+  ROUTE_DEVIATION
+  DELAY_DETECTED
+}
+
+model Organization {
+  id        String   @id @default(cuid())
+  name      String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  transportProviders TransportProvider[]
+}
+
+model TransportProvider {
+  id             String   @id @default(cuid())
+  organizationId String
+  name           String
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id])
+  drivers      DriverProfile[]
+  vehicles     Vehicle[]
+  routes       Route[]
+}
+
+model User {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  passwordHash String
+  firstName    String
+  lastName     String
+  phone        String?
+  role         UserRole
+  avatarUrl    String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  parentProfile         ParentProfile?
+  driverProfile         DriverProfile?
+  activityCentreProfile ActivityCentreProfile?
+  notifications         Notification[]
+  auditLogs             AuditLog[]
+}
+
+model ParentProfile {
+  id        String   @id @default(cuid())
+  userId    String   @unique
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user          User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  children      Child[]
+  subscriptions Subscription[]
+  payments      Payment[]
+}
+
+model DriverProfile {
+  id                  String       @id @default(cuid())
+  userId              String       @unique
+  driverPublicId      String       @unique
+  transportProviderId String?
+  status              DriverStatus @default(AVAILABLE)
+  createdAt           DateTime     @default(now())
+  updatedAt           DateTime     @updatedAt
+
+  user              User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  transportProvider TransportProvider? @relation(fields: [transportProviderId], references: [id])
+  routes            Route[]
+  journeys          Journey[]
+  incidents         Incident[]
+  pickupEvents      PickupEvent[]
+  dropoffEvents     DropoffEvent[]
+  vehicleAssignment VehicleAssignment?
+}
+
+model ActivityCentreProfile {
+  id               String   @id @default(cuid())
+  userId           String   @unique
+  activityCentreId String   @unique
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  user           User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  activityCentre ActivityCentre @relation(fields: [activityCentreId], references: [id])
+}
+
+model School {
+  id        String   @id @default(cuid())
+  name      String
+  address   String?
+  latitude  Float?
+  longitude Float?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  children Child[]
+}
+
+model ActivityCentre {
+  id        String   @id @default(cuid())
+  name      String
+  address   String?
+  latitude  Float?
+  longitude Float?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  profiles       ActivityCentreProfile[]
+  transportPlans TransportPlan[]
+  geofences      Geofence[]
+}
+
+model Child {
+  id               String   @id @default(cuid())
+  publicId         String   @unique
+  nfcIdentifier    String?  @unique
+  parentId         String
+  schoolId         String?
+  firstName        String
+  lastName         String
+  dateOfBirth      DateTime
+  photoUrl         String?
+  emergencyContact String?
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  parent           ParentProfile     @relation(fields: [parentId], references: [id], onDelete: Cascade)
+  school           School?           @relation(fields: [schoolId], references: [id])
+  authorizedPeople AuthorizedPerson[]
+  transportPlans   TransportPlan[]
+  journeyChildren  JourneyChild[]
+  pickupEvents     PickupEvent[]
+  dropoffEvents    DropoffEvent[]
+  incidents        Incident[]
+}
+
+model AuthorizedPerson {
+  id           String   @id @default(cuid())
+  childId      String
+  firstName    String
+  lastName     String
+  relationship String
+  phone        String?
+  publicId     String   @unique
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  child         Child          @relation(fields: [childId], references: [id], onDelete: Cascade)
+  dropoffEvents DropoffEvent[]
+}
+
+model Vehicle {
+  id                  String        @id @default(cuid())
+  vehiclePublicId     String        @unique
+  registration        String
+  make                String
+  model               String
+  capacity            Int           @default(12)
+  transportProviderId String?
+  status              VehicleStatus @default(AVAILABLE)
+  createdAt           DateTime      @default(now())
+  updatedAt           DateTime      @updatedAt
+
+  transportProvider TransportProvider?  @relation(fields: [transportProviderId], references: [id])
+  gpsDevice         GpsDevice?
+  routes            Route[]
+  journeys          Journey[]
+  assignments       VehicleAssignment[]
+  incidents         Incident[]
+}
+
+model GpsDevice {
+  id        String          @id @default(cuid())
+  deviceId  String          @unique
+  vehicleId String          @unique
+  status    GpsDeviceStatus @default(ONLINE)
+  createdAt DateTime        @default(now())
+  updatedAt DateTime        @updatedAt
+
+  vehicle   Vehicle        @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
+  positions GpsPosition[]
+}
+
+model GpsPosition {
+  id          String   @id @default(cuid())
+  gpsDeviceId String
+  latitude    Float
+  longitude   Float
+  speed       Float    @default(0)
+  heading     Float?
+  timestamp   DateTime @default(now())
+
+  gpsDevice GpsDevice @relation(fields: [gpsDeviceId], references: [id], onDelete: Cascade)
+
+  @@index([gpsDeviceId, timestamp])
+}
+
+model VehicleAssignment {
+  id        String    @id @default(cuid())
+  vehicleId String
+  driverId  String    @unique
+  startDate DateTime  @default(now())
+  endDate   DateTime?
+  createdAt DateTime  @default(now())
+
+  vehicle Vehicle       @relation(fields: [vehicleId], references: [id])
+  driver  DriverProfile @relation(fields: [driverId], references: [id])
+}
+
+model Route {
+  id                  String      @id @default(cuid())
+  name                String
+  transportProviderId String?
+  driverId            String?
+  vehicleId           String?
+  destinationName     String
+  destinationLat      Float?
+  destinationLng      Float?
+  daysOfWeek          String
+  pickupTime          String
+  expectedArrival     String
+  capacity            Int         @default(12)
+  status              RouteStatus @default(SCHEDULED)
+  createdAt           DateTime    @default(now())
+  updatedAt           DateTime    @updatedAt
+
+  transportProvider TransportProvider? @relation(fields: [transportProviderId], references: [id])
+  driver            DriverProfile?     @relation(fields: [driverId], references: [id])
+  vehicle           Vehicle?           @relation(fields: [vehicleId], references: [id])
+  stops             RouteStop[]
+  journeys          Journey[]
+  transportPlans    TransportPlan[]
+}
+
+model RouteStop {
+  id        String   @id @default(cuid())
+  routeId   String
+  name      String
+  latitude  Float?
+  longitude Float?
+  stopOrder Int
+  pickupTime String?
+  createdAt DateTime @default(now())
+
+  route Route @relation(fields: [routeId], references: [id], onDelete: Cascade)
+
+  @@index([routeId, stopOrder])
+}
+
+model TransportPlan {
+  id                String           @id @default(cuid())
+  childId           String
+  routeId           String?
+  activityCentreId  String?
+  originType        LocationType
+  destinationType   LocationType
+  originName        String
+  destinationName   String
+  daysOfWeek        String
+  pickupWindowStart String
+  pickupWindowEnd   String
+  arrivalTime       String
+  frequency         String           @default("WEEKLY")
+  startDate         DateTime
+  endDate           DateTime?
+  planType          SubscriptionPlan @default(STANDARD)
+  active            Boolean          @default(true)
+  createdAt         DateTime         @default(now())
+  updatedAt         DateTime         @updatedAt
+
+  child          Child           @relation(fields: [childId], references: [id], onDelete: Cascade)
+  route          Route?          @relation(fields: [routeId], references: [id])
+  activityCentre ActivityCentre? @relation(fields: [activityCentreId], references: [id])
+  journeys       Journey[]
+}
+
+model Journey {
+  id              String        @id @default(cuid())
+  routeId         String?
+  transportPlanId String?
+  driverId        String?
+  vehicleId       String?
+  scheduledDate   DateTime
+  pickupTime      String
+  expectedArrival String
+  status          JourneyStatus @default(SCHEDULED)
+  originName      String
+  destinationName String
+  eta             String?
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+
+  route         Route?         @relation(fields: [routeId], references: [id])
+  transportPlan TransportPlan? @relation(fields: [transportPlanId], references: [id])
+  driver        DriverProfile? @relation(fields: [driverId], references: [id])
+  vehicle       Vehicle?       @relation(fields: [vehicleId], references: [id])
+  children      JourneyChild[]
+  pickupEvents  PickupEvent[]
+  dropoffEvents DropoffEvent[]
+  incidents     Incident[]
+  timelineEvents JourneyTimelineEvent[]
+}
+
+model JourneyChild {
+  id        String             @id @default(cuid())
+  journeyId String
+  childId   String
+  status    JourneyChildStatus @default(WAITING)
+  createdAt DateTime           @default(now())
+  updatedAt DateTime           @updatedAt
+
+  journey Journey @relation(fields: [journeyId], references: [id], onDelete: Cascade)
+  child   Child   @relation(fields: [childId], references: [id])
+
+  @@unique([journeyId, childId])
+}
+
+model JourneyTimelineEvent {
+  id                 String              @id @default(cuid())
+  journeyId          String
+  timestamp          DateTime            @default(now())
+  title              String
+  description        String?
+  location           String?
+  actorName          String?
+  verificationMethod VerificationMethod?
+  createdAt          DateTime            @default(now())
+
+  journey Journey @relation(fields: [journeyId], references: [id], onDelete: Cascade)
+
+  @@index([journeyId, timestamp])
+}
+
+model PickupEvent {
+  id                 String             @id @default(cuid())
+  journeyId          String
+  childId            String
+  driverId           String
+  vehicleId          String?
+  timestamp          DateTime           @default(now())
+  latitude           Float?
+  longitude          Float?
+  locationName       String?
+  verificationMethod VerificationMethod @default(QR)
+  createdAt          DateTime           @default(now())
+
+  journey Journey       @relation(fields: [journeyId], references: [id], onDelete: Cascade)
+  child   Child         @relation(fields: [childId], references: [id])
+  driver  DriverProfile @relation(fields: [driverId], references: [id])
+}
+
+model DropoffEvent {
+  id                 String             @id @default(cuid())
+  journeyId          String
+  childId            String
+  driverId           String
+  recipientId        String?
+  recipientName      String?
+  timestamp          DateTime           @default(now())
+  latitude           Float?
+  longitude          Float?
+  locationName       String?
+  verificationMethod VerificationMethod @default(QR)
+  createdAt          DateTime           @default(now())
+
+  journey   Journey           @relation(fields: [journeyId], references: [id], onDelete: Cascade)
+  child     Child             @relation(fields: [childId], references: [id])
+  driver    DriverProfile     @relation(fields: [driverId], references: [id])
+  recipient AuthorizedPerson? @relation(fields: [recipientId], references: [id])
+}
+
+model Geofence {
+  id         String       @id @default(cuid())
+  name       String
+  type       GeofenceType
+  latitude   Float
+  longitude  Float
+  radius     Float        @default(150)
+  entityId   String?
+  activityCentreId String?
+  createdAt  DateTime     @default(now())
+
+  activityCentre ActivityCentre? @relation(fields: [activityCentreId], references: [id])
+}
+
+model Notification {
+  id        String              @id @default(cuid())
+  userId    String
+  title     String
+  message   String
+  channel   NotificationChannel @default(IN_APP)
+  read      Boolean             @default(false)
+  metadata  String?
+  createdAt DateTime            @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, read])
+}
+
+model Incident {
+  id          String           @id @default(cuid())
+  journeyId   String?
+  childId     String?
+  driverId    String?
+  vehicleId   String?
+  type        IncidentType
+  severity    IncidentSeverity @default(MEDIUM)
+  description String?
+  status      IncidentStatus   @default(OPEN)
+  latitude    Float?
+  longitude   Float?
+  location    String?
+  timestamp   DateTime         @default(now())
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+
+  journey Journey?       @relation(fields: [journeyId], references: [id])
+  child   Child?         @relation(fields: [childId], references: [id])
+  driver  DriverProfile? @relation(fields: [driverId], references: [id])
+  vehicle Vehicle?       @relation(fields: [vehicleId], references: [id])
+}
+
+model Subscription {
+  id        String             @id @default(cuid())
+  parentId  String
+  plan      SubscriptionPlan   @default(STANDARD)
+  status    SubscriptionStatus @default(ACTIVE)
+  price     Float
+  startDate DateTime           @default(now())
+  endDate   DateTime?
+  nextBillingDate DateTime?
+  createdAt DateTime           @default(now())
+  updatedAt DateTime           @updatedAt
+
+  parent   ParentProfile @relation(fields: [parentId], references: [id], onDelete: Cascade)
+  payments Payment[]
+}
+
+model Payment {
+  id             String        @id @default(cuid())
+  parentId       String
+  subscriptionId String?
+  amount         Float
+  status         PaymentStatus @default(PAID)
+  method         String        @default("demo")
+  last4          String?
+  brand          String?
+  paidAt         DateTime?
+  createdAt      DateTime      @default(now())
+
+  parent       ParentProfile @relation(fields: [parentId], references: [id], onDelete: Cascade)
+  subscription Subscription? @relation(fields: [subscriptionId], references: [id])
+}
+
+model AuditLog {
+  id         String         @id @default(cuid())
+  timestamp  DateTime       @default(now())
+  actorType  AuditActorType
+  actorId    String?
+  action     String
+  entityType String
+  entityId   String
+  metadata   String?
+
+  actor User? @relation(fields: [actorId], references: [id])
+
+  @@index([entityType, entityId])
+  @@index([timestamp])
+}
+
+model VehicleEvent {
+  id        String           @id @default(cuid())
+  vehicleId String
+  type      VehicleEventType
+  latitude  Float?
+  longitude Float?
+  metadata  String?
+  timestamp DateTime         @default(now())
+
+  @@index([vehicleId, timestamp])
+}
